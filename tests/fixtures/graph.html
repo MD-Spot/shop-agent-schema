@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://shop.example.com/#org",
+            "name": "Graph Store",
+            "url": "https://shop.example.com",
+            "logo": "https://shop.example.com/logo.png",
+            "sameAs": ["https://example.com/profile"],
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "customer support",
+              "telephone": "+49 30 123456"
+            }
+          },
+          {
+            "@type": ["Product", "IndividualProduct"],
+            "name": "Graph Lamp",
+            "description": "A lamp published through @graph.",
+            "image": ["https://cdn.example.com/lamp.jpg"],
+            "sku": "GL-1",
+            "brand": "Graph Store",
+            "offers": {
+              "@type": "AggregateOffer",
+              "lowPrice": 19,
+              "highPrice": 29,
+              "priceCurrency": "EUR",
+              "availability": "https://schema.org/InStock",
+              "url": "https://shop.example.com/products/graph-lamp"
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body></body>
+</html>

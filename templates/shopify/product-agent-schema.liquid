@@ -1,0 +1,89 @@
+{% comment %}
+  shop-agent-schema — Product JSON-LD for Shopify.
+  Include on product templates. Uses product, shop, and the selected variant.
+  Optional metafields:
+    product.metafields.agent.return_country
+    product.metafields.agent.return_days
+    product.metafields.agent.shipping_country
+    product.metafields.agent.shipping_rate
+{% endcomment %}
+{%- if product -%}
+  {%- assign current_variant = product.selected_or_first_available_variant -%}
+  {%- assign product_url = shop.url | append: product.url -%}
+  {%- assign image_url = product.featured_image | image_url: width: 1200 -%}
+  {%- if image_url contains '//' and image_url contains 'http' -%}
+    {%- assign absolute_image = image_url -%}
+  {%- elsif image_url != blank -%}
+    {%- assign absolute_image = image_url | prepend: 'https:' -%}
+  {%- endif -%}
+  {%- assign price_amount = current_variant.price | times: 1.0 | divided_by: 100.0 -%}
+  {%- if current_variant.available -%}
+    {%- assign availability = 'https://schema.org/InStock' -%}
+  {%- else -%}
+    {%- assign availability = 'https://schema.org/OutOfStock' -%}
+  {%- endif -%}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": {{ product.title | json }},
+  "description": {{ product.description | strip_html | truncate: 5000 | json }},
+  "sku": {{ current_variant.sku | json }},
+  "url": {{ product_url | json }},
+  {%- if current_variant.barcode != blank -%}
+  "gtin": {{ current_variant.barcode | json }},
+  {%- endif -%}
+  {%- if absolute_image != blank -%}
+  "image": {{ absolute_image | json }},
+  {%- endif -%}
+  "brand": {
+    "@type": "Brand",
+    "name": {{ product.vendor | json }}
+  },
+  "offers": {
+    "@type": "Offer",
+    "url": {{ product_url | json }},
+    "price": {{ price_amount | json }},
+    "priceCurrency": {{ cart.currency.iso_code | default: shop.currency | json }},
+    "availability": {{ availability | json }},
+    "itemCondition": "https://schema.org/NewCondition",
+    "seller": {
+      "@type": "Organization",
+      "name": {{ shop.name | json }}
+    }
+    {%- if product.metafields.agent.return_country != blank -%}
+    ,"hasMerchantReturnPolicy": {
+      "@type": "MerchantReturnPolicy",
+      "applicableCountry": {{ product.metafields.agent.return_country | json }},
+      "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+      "merchantReturnDays": {{ product.metafields.agent.return_days | default: 30 | json }},
+      "returnMethod": "https://schema.org/ReturnByMail",
+      "returnFees": "https://schema.org/FreeReturn"
+    }
+    {%- endif -%}
+    {%- if product.metafields.agent.shipping_country != blank -%}
+    ,"shippingDetails": {
+      "@type": "OfferShippingDetails",
+      "shippingDestination": {
+        "@type": "DefinedRegion",
+        "addressCountry": {{ product.metafields.agent.shipping_country | json }}
+      },
+      "shippingRate": {
+        "@type": "MonetaryAmount",
+        "value": {{ product.metafields.agent.shipping_rate | default: 0 | json }},
+        "currency": {{ cart.currency.iso_code | default: shop.currency | json }}
+      }
+    }
+    {%- endif -%}
+  }
+  {%- if product.metafields.reviews.rating.value != blank -%}
+  ,"aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": {{ product.metafields.reviews.rating.value.rating | json }},
+    "bestRating": {{ product.metafields.reviews.rating.value.scale_max | default: 5 | json }},
+    "ratingCount": {{ product.metafields.reviews.rating_count | default: 0 | json }}
+  }
+  {%- endif -%}
+}
+</script>
+{%- endif -%}

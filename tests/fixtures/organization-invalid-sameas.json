@@ -1,0 +1,12 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Broken Profiles",
+  "url": "https://shop.example.com",
+  "logo": "https://shop.example.com/logo.png",
+  "sameAs": ["https://www.instagram.com/ok", "not-a-url"],
+  "contactPoint": {
+    "@type": "ContactPoint",
+    "telephone": "+1 555 0100"
+  }
+}

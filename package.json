@@ -1,0 +1,50 @@
+{
+  "name": "shop-agent-schema",
+  "version": "0.1.0",
+  "description": "Validate and generate AI-agent-ready JSON-LD structured data for e-commerce stores.",
+  "type": "module",
+  "license": "MIT",
+  "author": "mdspot",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "shop-agent-schema": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "templates",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"import('node:fs').then(fs => fs.chmodSync('dist/cli.js', 0o755))\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "json-ld",
+    "schema.org",
+    "structured-data",
+    "ecommerce",
+    "shopify",
+    "shopware",
+    "geo",
+    "ai-agents"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,36 @@
+{#
+  shop-agent-schema — FAQPage JSON-LD for Shopware 6.
+  Expects faqItems as a list of objects/arrays with question and answer keys.
+  Example in a CMS element or category layout:
+    {% set faqItems = [
+      { question: 'How long is delivery?', answer: 'Two to four business days.' }
+    ] %}
+    {% sw_include '@Storefront/storefront/component/faq-agent-schema.html.twig' with { faqItems: faqItems } %}
+#}
+{% block shop_agent_schema_faq %}
+    {% set items = faqItems ?? page.faqItems ?? [] %}
+    {% set mainEntity = [] %}
+    {% for item in items %}
+        {% set question = item.question ?? item.translated.question ?? item.name ?? null %}
+        {% set answer = item.answer ?? item.translated.answer ?? item.text ?? null %}
+        {% if question and answer %}
+            {% set mainEntity = mainEntity|merge([{
+                '@type': 'Question',
+                name: question,
+                acceptedAnswer: {
+                    '@type': 'Answer',
+                    text: answer|striptags
+                }
+            }]) %}
+        {% endif %}
+    {% endfor %}
+    {% if mainEntity|length > 0 %}
+        <script type="application/ld+json">
+            {{ {
+                '@context': 'https://schema.org',
+                '@type': 'FAQPage',
+                mainEntity: mainEntity
+            }|json_encode|raw }}
+        </script>
+    {% endif %}
+{% endblock %}

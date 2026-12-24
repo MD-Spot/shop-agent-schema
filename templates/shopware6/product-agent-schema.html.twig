@@ -1,0 +1,42 @@
+{#
+  shop-agent-schema — Product JSON-LD for Shopware 6.
+  Include on the product detail page. Uses page.product and context.salesChannel.
+#}
+{% block shop_agent_schema_product %}
+    {% set product = page.product %}
+    {% if product %}
+        {% set productUrl = seoUrl('frontend.detail.page', { productId: product.id }) %}
+        {% set currency = context.currency.isoCode %}
+        {% set price = product.calculatedPrice.unitPrice %}
+        {% set availability = product.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' %}
+        {% set imageUrl = product.cover.media.url ?? null %}
+        {% set brandName = product.manufacturer.translated.name ?? product.manufacturer.name ?? null %}
+        {% set description = product.translated.description ?? product.description ?? '' %}
+        <script type="application/ld+json">
+            {{ {
+                '@context': 'https://schema.org',
+                '@type': 'Product',
+                name: product.translated.name ?? product.name,
+                description: description|striptags,
+                sku: product.productNumber,
+                url: productUrl,
+                gtin: product.ean ?: null,
+                mpn: product.manufacturerNumber ?: null,
+                image: imageUrl,
+                brand: brandName ? { '@type': 'Brand', name: brandName } : null,
+                offers: {
+                    '@type': 'Offer',
+                    url: productUrl,
+                    price: price,
+                    priceCurrency: currency,
+                    availability: availability,
+                    itemCondition: 'https://schema.org/NewCondition',
+                    seller: {
+                        '@type': 'Organization',
+                        name: context.salesChannel.translated.name ?? context.salesChannel.name
+                    }
+                }
+            }|json_encode|raw }}
+        </script>
+    {% endif %}
+{% endblock %}

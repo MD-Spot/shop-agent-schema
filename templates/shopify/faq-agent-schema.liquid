@@ -1,0 +1,34 @@
+{% comment %}
+  shop-agent-schema — FAQPage JSON-LD for Shopify.
+  Assign faq_items before including this snippet. Each item needs question and answer:
+    assign faq_items = section.blocks
+  or build an array of hashes with keys question / answer.
+  Section blocks typically expose block.settings.question and block.settings.answer.
+{% endcomment %}
+{%- if faq_items != blank and faq_items.size > 0 -%}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {%- assign printed = 0 -%}
+    {%- for item in faq_items -%}
+      {%- assign question_text = item.settings.question | default: item.question -%}
+      {%- assign answer_text = item.settings.answer | default: item.answer -%}
+      {%- if question_text != blank and answer_text != blank -%}
+        {%- if printed > 0 -%},{%- endif -%}
+        {
+          "@type": "Question",
+          "name": {{ question_text | json }},
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": {{ answer_text | strip_html | json }}
+          }
+        }
+        {%- assign printed = printed | plus: 1 -%}
+      {%- endif -%}
+    {%- endfor -%}
+  ]
+}
+</script>
+{%- endif -%}

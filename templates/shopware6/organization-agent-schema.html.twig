@@ -1,0 +1,43 @@
+{#
+  shop-agent-schema — Organization / OnlineStore JSON-LD for Shopware 6.
+  Include in the storefront base layout so every page exposes shop identity.
+#}
+{% block shop_agent_schema_organization %}
+    {% set channel = context.salesChannel %}
+    {% set storeName = channel.translated.name ?? channel.name %}
+    {% set storeUrl = channel.domains|first.url ?? app.request.schemeAndHttpHost %}
+    {% set logoUrl = theme_config('sw-logo-desktop') %}
+    {% set contactEmail = config('core.basicInformation.email') %}
+    {% set contactPhone = config('core.basicInformation.phoneNumber') ?? config('core.basicInformation.phone') %}
+    {% set sameAs = [] %}
+    {% set socialCandidates = [
+        theme_config('sw-social-facebook'),
+        theme_config('sw-social-instagram'),
+        theme_config('sw-social-twitter'),
+        theme_config('sw-social-linkedin'),
+        theme_config('sw-social-youtube')
+    ] %}
+    {% for candidate in socialCandidates %}
+        {% if candidate %}
+            {% set sameAs = sameAs|merge([candidate]) %}
+        {% endif %}
+    {% endfor %}
+    <script type="application/ld+json">
+        {{ {
+            '@context': 'https://schema.org',
+            '@type': 'OnlineStore',
+            name: storeName,
+            url: storeUrl,
+            logo: logoUrl,
+            email: contactEmail ?: null,
+            sameAs: sameAs,
+            contactPoint: {
+                '@type': 'ContactPoint',
+                contactType: 'customer support',
+                email: contactEmail ?: null,
+                telephone: contactPhone ?: null,
+                url: storeUrl
+            }
+        }|json_encode|raw }}
+    </script>
+{% endblock %}

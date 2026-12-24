@@ -1,0 +1,70 @@
+{% comment %}
+  shop-agent-schema — Organization / OnlineStore JSON-LD for Shopify.
+  Include in theme.liquid (or header) so every page exposes the store identity.
+  Optional theme settings used when present:
+    settings.social_facebook_link, settings.social_instagram_link,
+    settings.social_twitter_link, settings.social_linkedin_link,
+    settings.social_youtube_link, settings.social_tiktok_link
+{% endcomment %}
+{%- assign store_url = shop.url -%}
+{%- assign logo_url = shop.brand.logo | image_url: width: 600 -%}
+{%- if logo_url != blank and logo_url contains 'http' -%}
+  {%- assign absolute_logo = logo_url -%}
+{%- elsif logo_url != blank -%}
+  {%- assign absolute_logo = logo_url | prepend: 'https:' -%}
+{%- endif -%}
+{%- assign same_as = '' -%}
+{%- if settings.social_facebook_link != blank -%}
+  {%- assign same_as = same_as | append: settings.social_facebook_link | append: '|' -%}
+{%- endif -%}
+{%- if settings.social_instagram_link != blank -%}
+  {%- assign same_as = same_as | append: settings.social_instagram_link | append: '|' -%}
+{%- endif -%}
+{%- if settings.social_twitter_link != blank -%}
+  {%- assign same_as = same_as | append: settings.social_twitter_link | append: '|' -%}
+{%- endif -%}
+{%- if settings.social_linkedin_link != blank -%}
+  {%- assign same_as = same_as | append: settings.social_linkedin_link | append: '|' -%}
+{%- endif -%}
+{%- if settings.social_youtube_link != blank -%}
+  {%- assign same_as = same_as | append: settings.social_youtube_link | append: '|' -%}
+{%- endif -%}
+{%- if settings.social_tiktok_link != blank -%}
+  {%- assign same_as = same_as | append: settings.social_tiktok_link | append: '|' -%}
+{%- endif -%}
+{%- assign same_as_list = same_as | split: '|' -%}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "OnlineStore",
+  "name": {{ shop.name | json }},
+  "url": {{ store_url | json }},
+  {%- if absolute_logo != blank -%}
+  "logo": {{ absolute_logo | json }},
+  {%- endif -%}
+  {%- if shop.email != blank -%}
+  "email": {{ shop.email | json }},
+  {%- endif -%}
+  "sameAs": [
+    {%- assign printed = 0 -%}
+    {%- for profile in same_as_list -%}
+      {%- if profile != blank -%}
+        {%- if printed > 0 -%},{%- endif -%}
+        {{ profile | json }}
+        {%- assign printed = printed | plus: 1 -%}
+      {%- endif -%}
+    {%- endfor -%}
+  ],
+  "contactPoint": {
+    "@type": "ContactPoint",
+    "contactType": "customer support",
+    {%- if shop.email != blank -%}
+    "email": {{ shop.email | json }}
+    {%- elsif shop.phone != blank -%}
+    "telephone": {{ shop.phone | json }}
+    {%- else -%}
+    "url": {{ store_url | json }}
+    {%- endif -%}
+  }
+}
+</script>

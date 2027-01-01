@@ -1,6 +1,10 @@
 {#
   shop-agent-schema — Product JSON-LD for Shopware 6.
   Include on the product detail page. Uses page.product and context.salesChannel.
+  Optional custom fields:
+    product.customFields.google_product_category
+    product.customFields.sale_valid_from
+    product.customFields.sale_valid_through
 #}
 {% block shop_agent_schema_product %}
     {% set product = page.product %}
@@ -8,35 +12,89 @@
         {% set productUrl = seoUrl('frontend.detail.page', { productId: product.id }) %}
         {% set currency = context.currency.isoCode %}
         {% set price = product.calculatedPrice.unitPrice %}
+        {% set listPrice = product.calculatedPrice.listPrice.price ?? null %}
+        {% set onSale = listPrice is not empty and listPrice > price %}
         {% set availability = product.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' %}
         {% set imageUrl = product.cover.media.url ?? null %}
         {% set brandName = product.manufacturer.translated.name ?? product.manufacturer.name ?? null %}
         {% set description = product.translated.description ?? product.description ?? '' %}
-        <script type="application/ld+json">
-            {{ {
-                '@context': 'https://schema.org',
-                '@type': 'Product',
-                name: product.translated.name ?? product.name,
-                description: description|striptags,
-                sku: product.productNumber,
-                url: productUrl,
-                gtin: product.ean ?: null,
-                mpn: product.manufacturerNumber ?: null,
-                image: imageUrl,
-                brand: brandName ? { '@type': 'Brand', name: brandName } : null,
-                offers: {
-                    '@type': 'Offer',
-                    url: productUrl,
-                    price: price,
-                    priceCurrency: currency,
-                    availability: availability,
-                    itemCondition: 'https://schema.org/NewCondition',
-                    seller: {
-                        '@type': 'Organization',
-                        name: context.salesChannel.translated.name ?? context.salesChannel.name
-                    }
+        {% set googleCategory = product.customFields.google_product_category ?? product.translated.customFields.google_product_category ?? null %}
+        {% set saleValidFrom = product.customFields.sale_valid_from ?? product.translated.customFields.sale_valid_from ?? null %}
+        {% set saleValidThrough = product.customFields.sale_valid_through ?? product.translated.customFields.sale_valid_through ?? null %}
+        {% set categoryText = null %}
+        {% if product.seoCategory is defined and product.seoCategory and product.seoCategory.breadcrumb is defined %}
+            {% set categoryText = product.seoCategory.breadcrumb|slice(1)|join(' > ') %}
+        {% elseif product.categories is defined and product.categories|length > 0 %}
+            {% set firstCategory = product.categories|first %}
+            {% if firstCategory.getBreadCrumb is defined %}
+                {% set categoryText = firstCategory.getBreadCrumb|slice(1)|join(' > ') %}
+            {% elseif firstCategory.breadcrumb is defined %}
+                {% set categoryText = firstCategory.breadcrumb|slice(1)|join(' > ') %}
+            {% else %}
+                {% set categoryText = firstCategory.translated.name ?? firstCategory.name ?? null %}
+            {% endif %}
+        {% endif %}
+        {% set categoryValue = null %}
+        {% if googleCategory or categoryText %}
+            {% set categoryItems = [] %}
+            {% if googleCategory %}
+                {% set categoryItems = categoryItems|merge([{
+                    '@type': 'CategoryCode',
+                    inCodeSet: 'https://www.google.com/basepages/producttype/taxonomy-with-ids.en-US.txt',
+                    codeValue: googleCategory
+                }]) %}
+            {% endif %}
+            {% if categoryText %}
+                {% set categoryItems = categoryItems|merge([categoryText]) %}
+            {% endif %}
+            {% set categoryValue = categoryItems|length == 1 ? categoryItems|first : categoryItems %}
+        {% endif %}
+        {% set offer = {
+            '@type': 'Offer',
+            url: productUrl,
+            price: price,
+            priceCurrency: currency,
+            availability: availability,
+            itemCondition: 'https://schema.org/NewCondition',
+            seller: {
+                '@type': 'Organization',
+                name: context.salesChannel.translated.name ?? context.salesChannel.name
+            }
+        } %}
+        {% if onSale %}
+            {% set offer = offer|merge({
+                priceSpecification: {
+                    '@type': 'UnitPriceSpecification',
+                    priceType: 'https://schema.org/StrikethroughPrice',
+                    price: listPrice,
+                    priceCurrency: currency
                 }
-            }|json_encode|raw }}
+            }) %}
+            {% if saleValidFrom %}
+                {% set offer = offer|merge({ validFrom: saleValidFrom }) %}
+            {% endif %}
+            {% if saleValidThrough %}
+                {% set offer = offer|merge({ validThrough: saleValidThrough }) %}
+            {% endif %}
+        {% endif %}
+        {% set jsonLd = {
+            '@context': 'https://schema.org',
+            '@type': 'Product',
+            name: product.translated.name ?? product.name,
+            description: description|striptags,
+            sku: product.productNumber,
+            url: productUrl,
+            gtin: product.ean ?: null,
+            mpn: product.manufacturerNumber ?: null,
+            image: imageUrl,
+            brand: brandName ? { '@type': 'Brand', name: brandName } : null,
+            offers: offer
+        } %}
+        {% if categoryValue %}
+            {% set jsonLd = jsonLd|merge({ category: categoryValue }) %}
+        {% endif %}
+        <script type="application/ld+json">
+            {{ jsonLd|json_encode|raw }}
         </script>
     {% endif %}
 {% endblock %}

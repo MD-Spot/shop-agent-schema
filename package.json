@@ -1,10 +1,18 @@
 {
   "name": "shop-agent-schema",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Validate and generate AI-agent-ready JSON-LD structured data for e-commerce stores.",
   "type": "module",
   "license": "MIT",
   "author": "mdspot",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MD-Spot/shop-agent-schema.git"
+  },
+  "homepage": "https://github.com/MD-Spot/shop-agent-schema",
+  "bugs": {
+    "url": "https://github.com/MD-Spot/shop-agent-schema/issues"
+  },
   "engines": {
     "node": ">=20"
   },

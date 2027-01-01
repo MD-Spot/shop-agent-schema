@@ -17,6 +17,45 @@ npx shop-agent-schema check ./product.html
 npx shop-agent-schema check ./product.jsonld --json
 ```
 
+## How to add Product JSON-LD to a Shopify theme
+
+1. Copy [`templates/shopify/product-agent-schema.liquid`](templates/shopify/product-agent-schema.liquid) into the theme `snippets/` directory.
+2. Render it on the product template, for example in `sections/main-product.liquid`:
+
+   ```liquid
+   {% render 'product-agent-schema', product: product %}
+   ```
+
+3. Preview the product page and confirm a `<script type="application/ld+json">` block is present.
+4. Run `npx shop-agent-schema check https://your-store.example/products/example-handle`.
+
+The snippet uses the selected variant price, `compare_at_price` as a strikethrough `priceSpecification` when the variant is on sale, `product.type` and the Shopify taxonomy category name as `Product.category`, and optional `agent` metafields for a Google Product Category and sale dates. Details are in the [Shopify template README](templates/shopify/README.md).
+
+## How to add structured data in Shopware 6
+
+1. Copy the Twig files from [`templates/shopware6/`](templates/shopware6/) into your storefront theme, for example `src/Resources/views/storefront/component/`.
+2. Include the product snippet on the product detail page:
+
+   ```twig
+   {% sw_include '@Storefront/storefront/component/product-agent-schema.html.twig' %}
+   ```
+
+3. Include the organization snippet in the base layout, and the FAQ snippet on pages that expose FAQ items.
+4. Run `npx shop-agent-schema check https://your-shop.example/detail/example-product-id`.
+
+The product snippet uses `calculatedPrice.unitPrice`, the list price as a strikethrough `priceSpecification` when set, and the SEO or assigned category path as `Product.category`. Details are in the [Shopware 6 template README](templates/shopware6/README.md).
+
+## How to validate product schema for AI shopping agents in CI
+
+Install the package in the project that builds or snapshots storefront HTML, then fail the job when required Product or Offer fields are missing:
+
+```bash
+npx shop-agent-schema check ./product.html --fail-below 80
+npx shop-agent-schema check https://your-store.example/products/example-handle --json
+```
+
+`--fail-below` exits with code 1 when the score is below the given value. `--json` prints the machine-readable report. GitHub Actions can run the same command after `npm ci`. Live URL checks need network access in CI; local HTML or JSON-LD fixtures do not.
+
 ## CLI
 
 ```text
@@ -35,7 +74,7 @@ Exit codes: `0` no failing checks, `1` failing checks or score below `--fail-bel
 
 ### What is checked
 
-- **Product** and **Offer** / **AggregateOffer**: `name`, `description`, `image`, `sku` / `gtin` / `mpn`, `brand`, `offers.price`, `offers.priceCurrency`, `offers.availability` (Schema.org URL), `offers.url`, `hasMerchantReturnPolicy`, `shippingDetails`, and `aggregateRating` when present
+- **Product** and **Offer** / **AggregateOffer**: `name`, `description`, `image`, `sku` / `gtin` / `mpn`, `brand`, `category` (text or `CategoryCode`), `offers.price` or `priceSpecification.price`, `offers.priceCurrency`, `offers.availability` (Schema.org URL), `offers.url`, sale `priceSpecification` (`StrikethroughPrice`), sale duration (`validFrom`, `validThrough`, `priceValidUntil`), `hasMerchantReturnPolicy`, `shippingDetails`, and `aggregateRating` when present
 - **Organization** / **OnlineStore**: `name`, `url`, `logo`, `sameAs` (presence and valid URLs), `contactPoint`
 - **FAQPage**: `mainEntity` Question / AcceptedAnswer completeness
 - **BreadcrumbList**: ordered `ListItem` positions, names, and URLs
@@ -99,4 +138,4 @@ Requires Node.js 20 or later.
 
 MIT
 
-Maintained by [mdspot](https://www.md-spot.com) — GEO & Agent-Readiness for E-Commerce
+Maintained by [mdspot](https://www.md-spot.com). Full GEO and agent-readiness support is available from [mdspot](https://www.md-spot.com).

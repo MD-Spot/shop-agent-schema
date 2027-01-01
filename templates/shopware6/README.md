@@ -38,6 +38,10 @@ JSON is encoded with Twig `json_encode`, then marked `raw` inside the script tag
 
 The organization snippet reads `context.salesChannel`, `theme_config('sw-logo-desktop')`, and `core.basicInformation` contact settings. Add social profile URLs to the `sameAs` list if your theme stores them under different config keys.
 
+The product snippet writes `Product.category` from `product.seoCategory.breadcrumb` when that property exists, otherwise from the first assigned category path. A Google Product Category is emitted as `CategoryCode` when `product.customFields.google_product_category` is set.
+
+When `product.calculatedPrice.listPrice.price` is higher than `calculatedPrice.unitPrice`, the offer keeps the current price and adds a strikethrough `UnitPriceSpecification`. Optional sale window custom fields: `sale_valid_from` and `sale_valid_through` (ISO 8601).
+
 ## Test with shop-agent-schema
 
 ```bash

@@ -1,4 +1,5 @@
 import {
+  asArray,
   asObjects,
   brandName,
   collectImageUrls,
@@ -28,6 +29,7 @@ export function validateProduct(product: JsonLdObject): CheckResult[] {
   checks.push(checkImage(product));
   checks.push(...checkIdentifiers(product));
   checks.push(checkBrand(product));
+  checks.push(...checkCategory(product));
   checks.push(...checkOffers(product));
   checks.push(checkReturnPolicy(product));
   checks.push(checkShipping(product));
@@ -222,6 +224,8 @@ function validateOffer(
   checks.push(checkOfferCurrency(offer, prefix));
   checks.push(checkOfferAvailability(offer, prefix));
   checks.push(checkOfferUrl(offer, prefix));
+  checks.push(...checkPriceSpecification(offer, prefix));
+  checks.push(...checkSaleDuration(offer, prefix));
 
   return checks;
 }
@@ -232,6 +236,7 @@ function checkOfferPrice(
   isAggregate: boolean,
 ): CheckResult {
   const price = getNumber(offer["price"]);
+  const specPrice = activePriceFromSpecifications(offer);
   const lowPrice = getNumber(offer["lowPrice"]);
   const highPrice = getNumber(offer["highPrice"]);
 
@@ -267,40 +272,53 @@ function checkOfferPrice(
     return pass("offer.price", `${prefix} price is present (${price}).`, 10, `${prefix}.price`);
   }
 
+  if (specPrice !== undefined && specPrice >= 0) {
+    return pass(
+      "offer.price",
+      `${prefix} active price is present on priceSpecification (${specPrice}).`,
+      10,
+      `${prefix}.priceSpecification.price`,
+    );
+  }
+
   return fail(
     "offer.price",
     `${prefix} is missing a valid price.`,
     10,
-    "Add offers.price as a number or numeric string greater than or equal to 0.",
+    "Add offers.price, or an active UnitPriceSpecification with price, as a number greater than or equal to 0.",
     `${prefix}.price`,
   );
 }
 
 function checkOfferCurrency(offer: JsonLdObject, prefix: string): CheckResult {
   const currency = getString(offer["priceCurrency"]);
-  if (!currency) {
+  const specCurrency = activeCurrencyFromSpecifications(offer);
+  const resolved = currency ?? specCurrency;
+  const path = currency ? `${prefix}.priceCurrency` : `${prefix}.priceSpecification.priceCurrency`;
+
+  if (!resolved) {
     return fail(
       "offer.priceCurrency",
       `${prefix} is missing priceCurrency.`,
       8,
-      "Add offers.priceCurrency as an ISO 4217 code such as EUR or USD.",
+      "Add offers.priceCurrency, or priceSpecification.priceCurrency, as an ISO 4217 code such as EUR or USD.",
       `${prefix}.priceCurrency`,
     );
   }
-  if (!isIso4217(currency)) {
+  if (!isIso4217(resolved)) {
     return fail(
       "offer.priceCurrency",
-      `${prefix} priceCurrency is not a 3-letter ISO 4217 code: ${currency}`,
+      `${prefix} priceCurrency is not a 3-letter ISO 4217 code: ${resolved}`,
       8,
       "Use an uppercase ISO 4217 currency code, for example EUR, USD, or GBP.",
-      `${prefix}.priceCurrency`,
+      path,
     );
   }
   return pass(
     "offer.priceCurrency",
-    `${prefix} priceCurrency is ${currency}.`,
+    `${prefix} priceCurrency is ${resolved}.`,
     8,
-    `${prefix}.priceCurrency`,
+    path,
   );
 }
 
@@ -505,6 +523,539 @@ function checkAggregateRating(product: JsonLdObject): CheckResult[] {
   }
 
   return checks;
+}
+
+const GOOGLE_TAXONOMY_PREFIX = "https://www.google.com/basepages/producttype/";
+const CUSTOM_CATEGORY_LIMIT = 750;
+
+function checkCategory(product: JsonLdObject): CheckResult[] {
+  const raw = product["category"];
+  if (raw === undefined) {
+    return [
+      warn(
+        "product.category",
+        "Product is missing category.",
+        4,
+        "Add Product.category as plain text (custom product type) and/or a CategoryCode for a Google Product Category.",
+        "category",
+      ),
+    ];
+  }
+
+  const entries = asArray(raw);
+  if (entries.length === 0) {
+    return [
+      warn(
+        "product.category",
+        "Product category is present but empty.",
+        4,
+        "Provide at least one category string or CategoryCode object.",
+        "category",
+      ),
+    ];
+  }
+
+  const checks: CheckResult[] = [];
+  let validCount = 0;
+
+  entries.forEach((entry, index) => {
+    const path = entries.length > 1 ? `category[${index}]` : "category";
+    if (typeof entry === "string" || typeof entry === "number") {
+      const text = getString(entry);
+      if (!text) {
+        checks.push(
+          warn(
+            "product.category",
+            `${path} is empty.`,
+            4,
+            "Use a non-empty custom product type string, similar to Merchant Center product_type.",
+            path,
+          ),
+        );
+        return;
+      }
+      if (text.length > CUSTOM_CATEGORY_LIMIT) {
+        checks.push(
+          warn(
+            "product.category",
+            `${path} custom product type is longer than ${CUSTOM_CATEGORY_LIMIT} characters.`,
+            4,
+            `Keep custom product types under ${CUSTOM_CATEGORY_LIMIT} characters.`,
+            path,
+          ),
+        );
+      }
+      validCount += 1;
+      return;
+    }
+
+    if (!isObject(entry)) {
+      checks.push(
+        warn(
+          "product.category",
+          `${path} is not text or a CategoryCode object.`,
+          4,
+          'Use a string or { "@type": "CategoryCode", "inCodeSet": "https://www.google.com/basepages/producttype/taxonomy-with-ids.en-US.txt", "codeValue": "2271" }.',
+          path,
+        ),
+      );
+      return;
+    }
+
+    checks.push(...checkCategoryCode(entry, path));
+    if (getString(entry["codeValue"])) {
+      validCount += 1;
+    }
+  });
+
+  if (validCount === 0) {
+    checks.push(
+      warn(
+        "product.category",
+        "Product category is present but has no usable values.",
+        4,
+        "Add a custom product type string and/or a CategoryCode with codeValue.",
+        "category",
+      ),
+    );
+    return checks;
+  }
+
+  if (checks.every((check) => check.status === "pass")) {
+    checks.unshift(
+      pass(
+        "product.category",
+        `Product category is present (${validCount} value${validCount === 1 ? "" : "s"}).`,
+        4,
+        "category",
+      ),
+    );
+  }
+
+  return checks;
+}
+
+function checkCategoryCode(entry: JsonLdObject, path: string): CheckResult[] {
+  const checks: CheckResult[] = [];
+  const types = getTypes(entry);
+  if (!hasType(entry, "CategoryCode")) {
+    checks.push(
+      warn(
+        "product.category.code",
+        `${path} object is missing @type CategoryCode${types.length > 0 ? ` (found ${types.join(", ")})` : ""}.`,
+        3,
+        'Set category.@type to "CategoryCode" when expressing a Google Product Category.',
+        `${path}.@type`,
+      ),
+    );
+  }
+
+  const codeValue = getString(entry["codeValue"]);
+  if (!codeValue) {
+    checks.push(
+      warn(
+        "product.category.code",
+        `${path} CategoryCode is missing codeValue.`,
+        3,
+        'Set codeValue to a Google Product Category ID such as "2271" or a full path such as "Apparel & Accessories > Clothing > Dresses".',
+        `${path}.codeValue`,
+      ),
+    );
+  } else if (codeValue.includes(">")) {
+    const segments = codeValue.split(">").map((part) => part.trim());
+    const invalidSegment = segments.some((segment) => segment.length === 0 || !/[A-Za-z]/.test(segment));
+    if (invalidSegment) {
+      checks.push(
+        warn(
+          "product.category.code",
+          `${path} CategoryCode path is malformed: ${codeValue}`,
+          3,
+          "When using a Google Product Category path, separate levels with > and keep at least one letter in each segment.",
+          `${path}.codeValue`,
+        ),
+      );
+    }
+  }
+
+  const inCodeSet = getString(entry["inCodeSet"]);
+  if (!inCodeSet) {
+    checks.push(
+      warn(
+        "product.category.code",
+        `${path} CategoryCode is missing inCodeSet.`,
+        3,
+        `Set inCodeSet to a Google Product Taxonomy URL such as ${GOOGLE_TAXONOMY_PREFIX}taxonomy-with-ids.en-US.txt.`,
+        `${path}.inCodeSet`,
+      ),
+    );
+  } else if (!inCodeSet.startsWith(GOOGLE_TAXONOMY_PREFIX) && !inCodeSet.startsWith("http://www.google.com/basepages/producttype/")) {
+    checks.push(
+      warn(
+        "product.category.code",
+        `${path} inCodeSet is not a Google Product Taxonomy URL: ${inCodeSet}`,
+        3,
+        `Use a Google Product Taxonomy URL such as ${GOOGLE_TAXONOMY_PREFIX}taxonomy-with-ids.en-US.txt.`,
+        `${path}.inCodeSet`,
+      ),
+    );
+  }
+
+  if (checks.length === 0) {
+    checks.push(
+      pass(
+        "product.category.code",
+        `${path} CategoryCode is complete (${codeValue}).`,
+        3,
+        path,
+      ),
+    );
+  }
+
+  return checks;
+}
+
+function checkPriceSpecification(offer: JsonLdObject, prefix: string): CheckResult[] {
+  const raw = offer["priceSpecification"];
+  if (raw === undefined) {
+    return [];
+  }
+
+  const specs = asObjects(raw);
+  if (specs.length === 0) {
+    return [
+      warn(
+        "offer.priceSpecification",
+        `${prefix} priceSpecification is present but is not a PriceSpecification object.`,
+        3,
+        'Set priceSpecification to a UnitPriceSpecification, for example a strikethrough price with priceType "https://schema.org/StrikethroughPrice".',
+        `${prefix}.priceSpecification`,
+      ),
+    ];
+  }
+
+  const checks: CheckResult[] = [];
+  let hasStrikethrough = false;
+  let hasActive = getNumber(offer["price"]) !== undefined;
+
+  specs.forEach((spec, index) => {
+    const path =
+      specs.length > 1
+        ? `${prefix}.priceSpecification[${index}]`
+        : `${prefix}.priceSpecification`;
+    const priceType = priceTypeToken(getString(spec["priceType"]));
+    const memberTier = spec["validForMemberTier"];
+    const price = getNumber(spec["price"]);
+    const currency = getString(spec["priceCurrency"]);
+
+    if (priceType && memberTier !== undefined) {
+      checks.push(
+        warn(
+          "offer.priceSpecification",
+          `${path} sets both priceType and validForMemberTier; Google ignores that combination.`,
+          3,
+          "Use priceType for a strikethrough price or validForMemberTier for a member price, not both.",
+          path,
+        ),
+      );
+    }
+
+    if (priceType === "StrikethroughPrice" || priceType === "ListPrice") {
+      hasStrikethrough = true;
+      if (priceType === "ListPrice") {
+        checks.push(
+          warn(
+            "offer.priceSpecification.priceType",
+            `${path} uses ListPrice; Google currently prefers StrikethroughPrice.`,
+            3,
+            'Set priceType to "https://schema.org/StrikethroughPrice". ListPrice is only accepted during a transition period.',
+            `${path}.priceType`,
+          ),
+        );
+      }
+      if (price === undefined || price < 0) {
+        checks.push(
+          warn(
+            "offer.priceSpecification",
+            `${path} strikethrough price is missing a valid price.`,
+            3,
+            "Add the regular (pre-sale) price on the strikethrough UnitPriceSpecification.",
+            `${path}.price`,
+          ),
+        );
+      }
+      if (!currency) {
+        checks.push(
+          warn(
+            "offer.priceSpecification",
+            `${path} strikethrough price is missing priceCurrency.`,
+            3,
+            "Add priceCurrency on the strikethrough UnitPriceSpecification.",
+            `${path}.priceCurrency`,
+          ),
+        );
+      } else if (!isIso4217(currency)) {
+        checks.push(
+          warn(
+            "offer.priceSpecification",
+            `${path} priceCurrency is not a 3-letter ISO 4217 code: ${currency}`,
+            3,
+            "Use an uppercase ISO 4217 currency code on the strikethrough price.",
+            `${path}.priceCurrency`,
+          ),
+        );
+      }
+    } else if (priceType) {
+      checks.push(
+        warn(
+          "offer.priceSpecification.priceType",
+          `${path} priceType is not supported: ${getString(spec["priceType"])}`,
+          3,
+          'Google supports priceType "https://schema.org/StrikethroughPrice" for sale pricing. Leave priceType unset on the active price.',
+          `${path}.priceType`,
+        ),
+      );
+    } else if (memberTier === undefined && price !== undefined) {
+      hasActive = true;
+    }
+
+    if (spec["priceValidUntil"] !== undefined) {
+      checks.push(
+        warn(
+          "offer.saleDuration",
+          `${path} sets priceValidUntil, which Google documents as not applicable to PriceSpecification.`,
+          3,
+          "Put priceValidUntil on the Offer, or use validThrough on the sale-price PriceSpecification.",
+          `${path}.priceValidUntil`,
+        ),
+      );
+    }
+  });
+
+  if (hasStrikethrough && !hasActive) {
+    checks.push(
+      warn(
+        "offer.priceSpecification",
+        `${prefix} has a strikethrough price but no current sale or active price.`,
+        3,
+        "Keep offers.price (or an unmarked UnitPriceSpecification) as the current sale price when adding a StrikethroughPrice.",
+        `${prefix}.price`,
+      ),
+    );
+  } else if (hasStrikethrough && checks.every((check) => check.status === "pass" || !check.id.startsWith("offer.priceSpecification"))) {
+    checks.push(
+      pass(
+        "offer.priceSpecification",
+        `${prefix} sale and strikethrough prices are present.`,
+        3,
+        `${prefix}.priceSpecification`,
+      ),
+    );
+  } else if (!hasStrikethrough && checks.length === 0) {
+    checks.push(
+      pass(
+        "offer.priceSpecification",
+        `${prefix} priceSpecification is present.`,
+        3,
+        `${prefix}.priceSpecification`,
+      ),
+    );
+  }
+
+  return checks;
+}
+
+function checkSaleDuration(offer: JsonLdObject, prefix: string): CheckResult[] {
+  const specs = asObjects(offer["priceSpecification"]);
+  const saleSpec = specs.find((spec) => {
+    const token = priceTypeToken(getString(spec["priceType"]));
+    return token !== "StrikethroughPrice" && token !== "ListPrice" && spec["validForMemberTier"] === undefined;
+  });
+  const durationNode = saleSpec && (saleSpec["validFrom"] !== undefined || saleSpec["validThrough"] !== undefined)
+    ? saleSpec
+    : offer;
+  const durationPath =
+    durationNode === offer
+      ? prefix
+      : specs.length > 1 && saleSpec
+        ? `${prefix}.priceSpecification[${specs.indexOf(saleSpec)}]`
+        : `${prefix}.priceSpecification`;
+
+  const hasDurationFields =
+    offer["validFrom"] !== undefined ||
+    offer["validThrough"] !== undefined ||
+    offer["priceValidUntil"] !== undefined ||
+    specs.some(
+      (spec) => spec["validFrom"] !== undefined || spec["validThrough"] !== undefined,
+    );
+  const hasStrikethrough = specs.some((spec) => {
+    const token = priceTypeToken(getString(spec["priceType"]));
+    return token === "StrikethroughPrice" || token === "ListPrice";
+  });
+
+  if (!hasDurationFields) {
+    if (hasStrikethrough) {
+      return [
+        warn(
+          "offer.saleDuration",
+          `${prefix} has a sale/strikethrough price but no sale duration.`,
+          3,
+          "Add validFrom and validThrough (or priceValidUntil on the Offer) in ISO 8601 format for the sale window.",
+          `${prefix}.validFrom`,
+        ),
+      ];
+    }
+    return [];
+  }
+
+  const checks: CheckResult[] = [];
+  const fromRaw = getString(offer["validFrom"]) ?? (saleSpec ? getString(saleSpec["validFrom"]) : undefined);
+  const throughRaw =
+    getString(offer["validThrough"]) ??
+    (saleSpec ? getString(saleSpec["validThrough"]) : undefined);
+  const untilRaw = getString(offer["priceValidUntil"]);
+
+  if (fromRaw) {
+    checks.push(...checkIsoDate(fromRaw, `${durationPath}.validFrom`, "validFrom"));
+  } else if (offer["validFrom"] !== undefined || saleSpec?.["validFrom"] !== undefined) {
+    checks.push(
+      warn(
+        "offer.saleDuration",
+        `${durationPath} validFrom is present but is not a usable date.`,
+        3,
+        "Use an ISO 8601 date or date-time, preferably with time and timezone.",
+        `${durationPath}.validFrom`,
+      ),
+    );
+  }
+
+  if (throughRaw) {
+    checks.push(...checkIsoDate(throughRaw, `${durationPath}.validThrough`, "validThrough"));
+  }
+  if (untilRaw) {
+    checks.push(...checkIsoDate(untilRaw, `${prefix}.priceValidUntil`, "priceValidUntil"));
+  }
+
+  const start = fromRaw ? parseIsoDate(fromRaw) : undefined;
+  const endValue = throughRaw ?? untilRaw;
+  const end = endValue ? parseIsoDate(endValue) : undefined;
+  if (start && end && start.getTime() > end.getTime()) {
+    checks.push(
+      warn(
+        "offer.saleDuration",
+        `${prefix} sale start is after the sale end.`,
+        3,
+        "Keep validFrom earlier than or equal to validThrough or priceValidUntil.",
+        `${durationPath}.validFrom`,
+      ),
+    );
+  }
+
+  if (hasStrikethrough && (!fromRaw || !endValue)) {
+    checks.push(
+      warn(
+        "offer.saleDuration",
+        `${prefix} sale duration is incomplete.`,
+        3,
+        "Provide both a start (validFrom) and an end (validThrough or priceValidUntil) for the sale period.",
+        `${prefix}.validFrom`,
+      ),
+    );
+  }
+
+  if (checks.length === 0) {
+    checks.push(
+      pass(
+        "offer.saleDuration",
+        `${prefix} sale duration dates are valid.`,
+        3,
+        `${durationPath}.validFrom`,
+      ),
+    );
+  }
+
+  return checks;
+}
+
+function checkIsoDate(value: string, path: string, label: string): CheckResult[] {
+  const parsed = parseIsoDate(value);
+  if (!parsed) {
+    return [
+      warn(
+        "offer.saleDuration",
+        `${path} is not a valid ISO 8601 date: ${value}`,
+        3,
+        `Set ${label} to an ISO 8601 value such as 2025-11-30T23:59:59+00:00.`,
+        path,
+      ),
+    ];
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value.trim()) || !/(Z|[+-]\d{2}:\d{2})$/.test(value.trim())) {
+    return [
+      warn(
+        "offer.saleDuration",
+        `${path} is a valid date but omits time or timezone: ${value}`,
+        3,
+        "Include time and timezone in ISO 8601 format so the sale window is unambiguous.",
+        path,
+      ),
+    ];
+  }
+
+  return [];
+}
+
+function parseIsoDate(value: string): Date | undefined {
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const date = new Date(`${trimmed}T00:00:00Z`);
+    return Number.isNaN(date.getTime()) ? undefined : date;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) {
+    return undefined;
+  }
+  const date = new Date(trimmed);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function priceTypeToken(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (isSchemaOrgUrl(trimmed)) {
+    return new URL(trimmed).pathname.replace(/^\//, "");
+  }
+  return trimmed;
+}
+
+function isActivePriceSpecification(spec: JsonLdObject): boolean {
+  const token = priceTypeToken(getString(spec["priceType"]));
+  if (token === "StrikethroughPrice" || token === "ListPrice") {
+    return false;
+  }
+  if (spec["validForMemberTier"] !== undefined) {
+    return false;
+  }
+  return getNumber(spec["price"]) !== undefined;
+}
+
+function activePriceFromSpecifications(offer: JsonLdObject): number | undefined {
+  for (const spec of asObjects(offer["priceSpecification"])) {
+    if (isActivePriceSpecification(spec)) {
+      return getNumber(spec["price"]);
+    }
+  }
+  return undefined;
+}
+
+function activeCurrencyFromSpecifications(offer: JsonLdObject): string | undefined {
+  for (const spec of asObjects(offer["priceSpecification"])) {
+    if (isActivePriceSpecification(spec)) {
+      return getString(spec["priceCurrency"]);
+    }
+  }
+  return undefined;
 }
 
 function firstObject(value: JsonLdValue | undefined): JsonLdObject | undefined {

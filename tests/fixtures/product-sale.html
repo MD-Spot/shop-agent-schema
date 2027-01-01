@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>Sale Mug</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Sale Mug",
+        "description": "Insulated mug on a limited sale.",
+        "image": "https://cdn.example.com/sale-mug.jpg",
+        "sku": "SM-100",
+        "brand": { "@type": "Brand", "name": "Northline" },
+        "category": "Drinkware",
+        "offers": {
+          "@type": "Offer",
+          "url": "https://shop.example.com/products/sale-mug",
+          "price": 19.9,
+          "priceCurrency": "EUR",
+          "availability": "https://schema.org/InStock",
+          "validFrom": "2026-11-20T08:00:00+00:00",
+          "priceValidUntil": "2026-11-30T23:59:59+00:00",
+          "priceSpecification": {
+            "@type": "UnitPriceSpecification",
+            "priceType": "https://schema.org/StrikethroughPrice",
+            "price": 24.9,
+            "priceCurrency": "EUR"
+          }
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <h1>Sale Mug</h1>
+  </body>
+</html>

@@ -34,7 +34,11 @@ All string values use the Liquid `json` filter so quotes and HTML stay escaped.
    {% render 'faq-agent-schema', faq_items: faq_items %}
    ```
 
-Optional product metafields in namespace `agent`: `return_country`, `return_days`, `shipping_country`, `shipping_rate`. Review ratings are read from `product.metafields.reviews` when present.
+The product snippet writes `Product.category` from `product.type` and, when present, the Shopify taxonomy category name (`product.category.name`). Shopify taxonomy IDs are not Google Product Category IDs, so a Google Product Category is emitted as `CategoryCode` only when `product.metafields.agent.google_product_category` is set.
+
+When `variant.compare_at_price` is higher than `variant.price`, the offer keeps the current price and adds a `UnitPriceSpecification` with `priceType` `https://schema.org/StrikethroughPrice` for the compare-at price. Optional sale window metafields: `product.metafields.agent.sale_valid_from` and `product.metafields.agent.sale_valid_through` (ISO 8601). The documented Liquid `variant` object exposes `price` and `compare_at_price`; sale dates are read from those metafields when the merchant stores them.
+
+Optional product metafields in namespace `agent`: `return_country`, `return_days`, `shipping_country`, `shipping_rate`, `google_product_category`, `sale_valid_from`, `sale_valid_through`. Review ratings are read from `product.metafields.reviews` when present.
 
 ## Test with shop-agent-schema
 

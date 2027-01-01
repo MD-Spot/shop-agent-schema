@@ -1,0 +1,34 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": "Broken Category Mug",
+  "image": "https://cdn.example.com/broken-mug.jpg",
+  "sku": "BM-1",
+  "brand": "Northline",
+  "category": {
+    "@type": "CategoryCode",
+    "codeValue": "Apparel & Accessories >  > Dresses"
+  },
+  "offers": {
+    "@type": "Offer",
+    "url": "https://shop.example.com/products/broken-mug",
+    "priceCurrency": "EUR",
+    "availability": "https://schema.org/InStock",
+    "priceSpecification": [
+      {
+        "@type": "UnitPriceSpecification",
+        "price": 10,
+        "priceCurrency": "EUR",
+        "validFrom": "2026-12-01T00:00:00+00:00",
+        "validThrough": "2026-11-01T00:00:00+00:00",
+        "priceValidUntil": "2026-11-01"
+      },
+      {
+        "@type": "UnitPriceSpecification",
+        "priceType": "https://schema.org/StrikethroughPrice",
+        "price": 15,
+        "priceCurrency": "EUR"
+      }
+    ]
+  }
+}

@@ -23,6 +23,8 @@ describe("Product and Offer validation", () => {
     expect(statusOf(product?.checks ?? [], "offer.price")).toBe("pass");
     expect(statusOf(product?.checks ?? [], "offer.availability")).toBe("pass");
     expect(statusOf(product?.checks ?? [], "product.aggregateRating.ratingValue")).toBe("pass");
+    expect(statusOf(product?.checks ?? [], "product.category")).toBe("pass");
+    expect(statusOf(product?.checks ?? [], "product.category.code")).toBe("pass");
   });
 
   it("fails missing identifiers, price, and image, and warns on short availability", () => {
@@ -73,5 +75,63 @@ describe("Product and Offer validation", () => {
 
     const checks = validateProduct(product);
     expect(statusOf(checks, "product.aggregateRating.ratingValue")).toBe("fail");
+  });
+
+  it("warns when recommended category is missing", () => {
+    const html = readFileSync(join(fixtures, "product-incomplete.html"), "utf8");
+    const report = checkContent("product-incomplete.html", html, "html");
+    const product = report.entities.find((entity) => entity.type === "Product");
+    expect(statusOf(product?.checks ?? [], "product.category")).toBe("warn");
+  });
+
+  it("accepts a sale price with strikethrough priceSpecification and sale duration", () => {
+    const html = readFileSync(join(fixtures, "product-sale.html"), "utf8");
+    const report = checkContent("product-sale.html", html, "html");
+    const product = report.entities.find((entity) => entity.type === "Product");
+    const checks = product?.checks ?? [];
+    expect(statusOf(checks, "offer.price")).toBe("pass");
+    expect(statusOf(checks, "offer.priceSpecification")).toBe("pass");
+    expect(statusOf(checks, "offer.saleDuration")).toBe("pass");
+    expect(statusOf(checks, "product.category")).toBe("pass");
+  });
+
+  it("accepts an active price nested in priceSpecification", () => {
+    const product: JsonLdObject = {
+      "@type": "Product",
+      name: "Spec Price",
+      image: "https://cdn.example.com/spec.jpg",
+      sku: "SP-1",
+      brand: "Spec Co",
+      category: "Accessories",
+      offers: {
+        "@type": "Offer",
+        availability: "https://schema.org/InStock",
+        url: "https://shop.example.com/spec",
+        priceSpecification: {
+          "@type": "UnitPriceSpecification",
+          price: 12.5,
+          priceCurrency: "EUR",
+        },
+      },
+    };
+
+    const checks = validateProduct(product);
+    expect(statusOf(checks, "offer.price")).toBe("pass");
+    expect(statusOf(checks, "offer.priceCurrency")).toBe("pass");
+    expect(statusOf(checks, "offer.priceSpecification")).toBe("pass");
+  });
+
+  it("warns on malformed CategoryCode, reversed sale dates, and PriceSpecification priceValidUntil", () => {
+    const raw = readFileSync(join(fixtures, "product-category-invalid.json"), "utf8");
+    const report = checkContent("product-category-invalid.json", raw, "json");
+    const product = report.entities.find((entity) => entity.type === "Product");
+    const checks = product?.checks ?? [];
+    expect(statusOf(checks, "product.category.code")).toBe("warn");
+    expect(statusOf(checks, "offer.price")).toBe("pass");
+    expect(statusOf(checks, "offer.saleDuration")).toBe("warn");
+    expect(checks.some((check) => check.id === "offer.saleDuration" && check.status === "warn")).toBe(
+      true,
+    );
+    expect(report.summary.fail).toBe(0);
   });
 });

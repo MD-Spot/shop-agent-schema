@@ -6,6 +6,9 @@
     product.metafields.agent.return_days
     product.metafields.agent.shipping_country
     product.metafields.agent.shipping_rate
+    product.metafields.agent.google_product_category
+    product.metafields.agent.sale_valid_from
+    product.metafields.agent.sale_valid_through
 {% endcomment %}
 {%- if product -%}
   {%- assign current_variant = product.selected_or_first_available_variant -%}
@@ -17,10 +20,29 @@
     {%- assign absolute_image = image_url | prepend: 'https:' -%}
   {%- endif -%}
   {%- assign price_amount = current_variant.price | times: 1.0 | divided_by: 100.0 -%}
+  {%- assign compare_at_amount = current_variant.compare_at_price | times: 1.0 | divided_by: 100.0 -%}
+  {%- assign on_sale = false -%}
+  {%- if current_variant.compare_at_price != blank and current_variant.compare_at_price > current_variant.price -%}
+    {%- assign on_sale = true -%}
+  {%- endif -%}
   {%- if current_variant.available -%}
     {%- assign availability = 'https://schema.org/InStock' -%}
   {%- else -%}
     {%- assign availability = 'https://schema.org/OutOfStock' -%}
+  {%- endif -%}
+  {%- assign taxonomy_name = product.category.name -%}
+  {%- assign google_category = product.metafields.agent.google_product_category.value | default: product.metafields.agent.google_product_category -%}
+  {%- assign sale_valid_from = product.metafields.agent.sale_valid_from.value | default: product.metafields.agent.sale_valid_from -%}
+  {%- assign sale_valid_through = product.metafields.agent.sale_valid_through.value | default: product.metafields.agent.sale_valid_through -%}
+  {%- assign category_count = 0 -%}
+  {%- if google_category != blank -%}
+    {%- assign category_count = category_count | plus: 1 -%}
+  {%- endif -%}
+  {%- if product.type != blank -%}
+    {%- assign category_count = category_count | plus: 1 -%}
+  {%- endif -%}
+  {%- if taxonomy_name != blank and taxonomy_name != product.type -%}
+    {%- assign category_count = category_count | plus: 1 -%}
   {%- endif -%}
 <script type="application/ld+json">
 {
@@ -40,6 +62,28 @@
     "@type": "Brand",
     "name": {{ product.vendor | json }}
   },
+  {%- if category_count > 0 -%}
+  "category": [
+    {%- assign category_emitted = 0 -%}
+    {%- if google_category != blank -%}
+    {
+      "@type": "CategoryCode",
+      "inCodeSet": "https://www.google.com/basepages/producttype/taxonomy-with-ids.en-US.txt",
+      "codeValue": {{ google_category | json }}
+    }
+    {%- assign category_emitted = category_emitted | plus: 1 -%}
+    {%- endif -%}
+    {%- if product.type != blank -%}
+    {%- if category_emitted > 0 -%},{%- endif -%}
+    {{ product.type | json }}
+    {%- assign category_emitted = category_emitted | plus: 1 -%}
+    {%- endif -%}
+    {%- if taxonomy_name != blank and taxonomy_name != product.type -%}
+    {%- if category_emitted > 0 -%},{%- endif -%}
+    {{ taxonomy_name | json }}
+    {%- endif -%}
+  ],
+  {%- endif -%}
   "offers": {
     "@type": "Offer",
     "url": {{ product_url | json }},
@@ -51,6 +95,20 @@
       "@type": "Organization",
       "name": {{ shop.name | json }}
     }
+    {%- if on_sale -%}
+    ,"priceSpecification": {
+      "@type": "UnitPriceSpecification",
+      "priceType": "https://schema.org/StrikethroughPrice",
+      "price": {{ compare_at_amount | json }},
+      "priceCurrency": {{ cart.currency.iso_code | default: shop.currency | json }}
+    }
+    {%- if sale_valid_from != blank -%}
+    ,"validFrom": {{ sale_valid_from | json }}
+    {%- endif -%}
+    {%- if sale_valid_through != blank -%}
+    ,"validThrough": {{ sale_valid_through | json }}
+    {%- endif -%}
+    {%- endif -%}
     {%- if product.metafields.agent.return_country != blank -%}
     ,"hasMerchantReturnPolicy": {
       "@type": "MerchantReturnPolicy",
